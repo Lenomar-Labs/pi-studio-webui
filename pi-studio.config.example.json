@@ -1,0 +1,17 @@
+{
+  "bookmarks": [
+    {
+      "name": "My Project",
+      "path": "C:\\path\\to\\your\\project"
+    }
+  ],
+  "docFiles": [
+    "README.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "EXPERIMENTS.md",
+    "AUDIT.md",
+    "NOTES.md"
+  ],
+  "piRagCliPath": "C:\\path\\to\\pi-rag\\.venv\\Scripts\\pi-rag.exe"
+}

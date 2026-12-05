@@ -1,0 +1,14 @@
+{
+  "name": "pi-studio",
+  "version": "0.1.0",
+  "description": "Zero-dependency web UI for @earendil-works/pi-coding-agent (--mode rpc) with workspace switching, collapsible tool calls, context meter, and optional RAG/Safe-Docs panels.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node tests/test-smoke.mjs"
+  }
+}
