@@ -5,6 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { AutoLoopManager } from "./auto-loop.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -247,6 +248,23 @@ const bridge = new PiRpcBridge();
 if (process.env.PI_STUDIO_NO_SPAWN !== "1") {
   bridge.start(currentCwd);
 }
+
+const autoLoop = new AutoLoopManager({
+  bridge,
+  onSyncRag: async (workspace) => {
+    if (!resolvePiRagCli()) {
+      return { skipped: true };
+    }
+    const target = resolveWorkspaceRagTarget(workspace);
+    const summary = await runPiRagIngest(target);
+    const ok = Number(summary?.files_errored || 0) === 0;
+    return {
+      skipped: false,
+      ok,
+      message: `${summary?.collection || target.collection}: +${summary?.files_indexed || 0} indexed, ${summary?.files_skipped_unchanged || 0} unchanged`,
+    };
+  },
+});
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -659,7 +677,14 @@ const server = http.createServer(async (req, res) => {
       ? url.searchParams.get("ticket") === eventsToken
       : req.headers["x-pi-session"] === sessionToken;
     if (!authorized) return sendJson(res, 403, { error: "Reload Pi Studio to reconnect" });
-    const acceptsJson = ["/api/rpc", "/api/workspace", "/api/rag-sync", "/api/safe-docs/allowlist"].includes(url.pathname);
+    const acceptsJson = [
+      "/api/rpc",
+      "/api/workspace",
+      "/api/rag-sync",
+      "/api/safe-docs/allowlist",
+      "/api/auto-loop/start",
+      "/api/auto-loop/stop",
+    ].includes(url.pathname);
     if (acceptsJson && ["POST", "DELETE"].includes(req.method) &&
         req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
       return sendJson(res, 415, { error: "Expected application/json" });
@@ -867,13 +892,52 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === "GET" && url.pathname === "/api/auto-loop/status") {
+    return sendJson(res, 200, autoLoop.getStatus(bridge.cwd));
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/auto-loop/start") {
+    try {
+      const body = await readBody(req);
+      const targetCwd = typeof body?.cwd === "string" && body.cwd.trim() ? body.cwd.trim() : bridge.cwd;
+      const status = autoLoop.start(targetCwd, body);
+      return sendJson(res, 200, status);
+    } catch (err) {
+      return sendJson(res, err?.statusCode || 400, { ok: false, error: err?.message || String(err) });
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/auto-loop/stop") {
+    try {
+      const body = await readBody(req);
+      const status = autoLoop.stop({ force: Boolean(body?.force) });
+      return sendJson(res, 200, status);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err?.message || String(err) });
+    }
+  }
+
   if (req.method === "GET" && url.pathname === "/api/project-files") {
     try {
       const candidates =
         Array.isArray(uiConfig.docFiles) && uiConfig.docFiles.length > 0
           ? uiConfig.docFiles
-          : ["README.md", "AGENTS.md", "CLAUDE.md", "EXPERIMENTS.md", "AUDIT.md", "NOTES.md"];
+          : ["README.md", "AGENTS.md", "CLAUDE.md", "PROGRESS.md", "NEXT-ACTION.md", "EXPERIMENTS.md", "AUDIT.md", "NOTES.md"];
       const available = candidates.filter((f) => fs.existsSync(path.join(bridge.cwd, f)));
+      try {
+        const dynamicRuns = fs
+          .readdirSync(bridge.cwd)
+          .filter((f) => /^(RUN|AUDIT)-(\d+)\.md$/i.test(f))
+          .sort((a, b) => {
+            const na = Number.parseInt(a.match(/(\d+)/)?.[1] || "0", 10);
+            const nb = Number.parseInt(b.match(/(\d+)/)?.[1] || "0", 10);
+            return nb - na || a.localeCompare(b);
+          })
+          .slice(0, 6);
+        for (const f of dynamicRuns) {
+          if (!available.includes(f)) available.push(f);
+        }
+      } catch {}
       const requested = url.searchParams.get("file");
       let content = null;
       let activeFile = null;
@@ -913,6 +977,7 @@ server.listen(PORT, HOST, () => {
 });
 
 function shutdown() {
+  autoLoop.stop({ force: true });
   bridge.stop();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 1500);

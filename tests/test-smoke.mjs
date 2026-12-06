@@ -74,7 +74,7 @@ async function run() {
     const headers = { "X-Pi-Session": token, "Content-Type": "application/json" };
     const secondTab = await (await fetch(baseUrl)).text();
     assert.ok(secondTab.includes(token));
-    for (const route of ["project-files", "events", "rag-status", "safe-docs/allowlist"]) {
+    for (const route of ["project-files", "events", "rag-status", "safe-docs/allowlist", "auto-loop/status"]) {
       assert.equal((await fetch(`${baseUrl}/api/${route}`)).status, 403);
     }
     const rpc = (extraHeaders, body) => fetch(`${baseUrl}/api/rpc`, {
@@ -106,6 +106,12 @@ async function run() {
     assert.equal(allowJson.ok, true);
     assert.ok(Array.isArray(allowJson.allowedDomains) && allowJson.allowedDomains.length > 0);
     assert.equal(allowJson.path, tempAllowlist);
+
+    const autoRes = await fetch(`${baseUrl}/api/auto-loop/status`, { headers });
+    assert.equal(autoRes.status, 200);
+    const autoJson = await autoRes.json();
+    assert.equal(autoJson.ok, true);
+    assert.equal(autoJson.running, false);
 
     console.log("PI STUDIO SMOKE TESTS PASSED");
   } catch (err) {

@@ -91,6 +91,61 @@
           </div>
         </div>
 
+        <div class="auto-widget" id="autoWidget">
+          <button id="autoBtn" type="button" class="rag-pill" title="Run &amp; monitor fresh-context autonomous loop iterations">
+            <span id="autoDot" class="rag-dot"></span>
+            <span id="autoLabel">Auto</span>
+          </button>
+          <div id="autoPopover" class="rag-popover auto-popover hidden" role="dialog" aria-label="Auto Loop">
+            <div class="rag-popover-header">
+              <span>Auto Loop (Fresh Context)</span>
+              <span id="autoStateBadge" class="rag-badge">Idle</span>
+            </div>
+            <textarea id="autoGoal" class="auto-input auto-goal" rows="2" placeholder="Goal (optional; defaults to PROGRESS.md / AGENTS.md)"></textarea>
+            <div class="auto-form-grid">
+              <label class="auto-field">
+                <span>Worker Model</span>
+                <select id="autoWorkerModel" class="auto-input"></select>
+              </label>
+              <label class="auto-field">
+                <span>Auditor Model</span>
+                <select id="autoAuditorModel" class="auto-input"></select>
+              </label>
+              <label class="auto-field">
+                <span>Max Iterations</span>
+                <input id="autoMaxIterations" class="auto-input" type="number" min="1" max="50" value="5" />
+              </label>
+              <label class="auto-field">
+                <span>Max Hours</span>
+                <input id="autoMaxHours" class="auto-input" type="number" min="0.5" max="24" step="0.5" value="4" />
+              </label>
+              <label class="auto-field">
+                <span>Thinking</span>
+                <select id="autoThinking" class="auto-input">
+                  <option value="low">low</option>
+                  <option value="medium" selected>medium</option>
+                  <option value="high">high</option>
+                </select>
+              </label>
+              <label class="auto-field">
+                <span>Verify Command</span>
+                <input id="autoVerifyCmd" class="auto-input" type="text" placeholder="Optional check (e.g. npm test)" />
+              </label>
+              <label class="auto-check">
+                <input id="autoAudit" type="checkbox" checked />
+                <span>Cross-Model Audit</span>
+              </label>
+            </div>
+            <div class="rag-popover-actions">
+              <button id="autoStartBtn" type="button" class="btn btn-primary">Start Loop</button>
+              <button id="autoStopGracefulBtn" type="button" class="btn btn-ghost hidden">Stop After Run</button>
+              <button id="autoKillBtn" type="button" class="btn btn-danger hidden">Kill</button>
+            </div>
+            <div id="autoHistory" class="auto-history"></div>
+            <pre id="autoLogs" class="auto-logs">No auto-loop logs yet.</pre>
+          </div>
+        </div>
+
         <div class="context-meter" id="contextMeter" title="Context window usage">
           <div class="context-meter-top">
             <span>Context</span>
