@@ -1,5 +1,7 @@
 pi-studio.config.json
 node_modules/
 *.log
+.auto_loop/
+STOP-AUTO.txt
 .DS_Store
 Thumbs.db

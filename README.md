@@ -30,6 +30,7 @@ Pi Studio uses Node built-ins and requires no package installation inside the re
 - **Chat and inspect work.** Stream responses, expand thinking and tool calls, attach images for supported models, and monitor context usage.
 - **Switch workspaces.** Pick a bookmark or enter a folder. Switching starts a new Pi process in that directory.
 - **Read project docs.** Open **Docs** to read a README or another configured Markdown file beside your conversation.
+- **Run unattended Auto Loops.** Open **Auto** in the top bar to launch fresh `0%`-context `pi` iterations toward a goal with optional verification checks, cross-model auditing (`PASS` / `PASS_WITH_NOTES` / `NEEDS_FIX`), live `[tool]` log streaming, git checkpoints, and one-click stop controls.
 - **Use optional integrations.** The RAG panel can check an Ollama embedding service and sync a configured index. Safe-Docs manages a domain allowlist for a separately configured integration. Both are optional for chat.
 
 ![Pi Studio displaying the demo workspace README next to the conversation](docs/images/project-docs.png)

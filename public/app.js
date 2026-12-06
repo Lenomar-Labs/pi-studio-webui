@@ -56,6 +56,25 @@
     allowlistInput: $("allowlistInput"),
     allowlistAddBtn: $("allowlistAddBtn"),
     allowlistList: $("allowlistList"),
+    autoWidget: $("autoWidget"),
+    autoBtn: $("autoBtn"),
+    autoDot: $("autoDot"),
+    autoLabel: $("autoLabel"),
+    autoPopover: $("autoPopover"),
+    autoStateBadge: $("autoStateBadge"),
+    autoGoal: $("autoGoal"),
+    autoWorkerModel: $("autoWorkerModel"),
+    autoAuditorModel: $("autoAuditorModel"),
+    autoMaxIterations: $("autoMaxIterations"),
+    autoMaxHours: $("autoMaxHours"),
+    autoThinking: $("autoThinking"),
+    autoVerifyCmd: $("autoVerifyCmd"),
+    autoAudit: $("autoAudit"),
+    autoStartBtn: $("autoStartBtn"),
+    autoStopGracefulBtn: $("autoStopGracefulBtn"),
+    autoKillBtn: $("autoKillBtn"),
+    autoHistory: $("autoHistory"),
+    autoLogs: $("autoLogs"),
   };
 
   const state = {
@@ -628,6 +647,7 @@
 
       updateThinkingUI(st.thinkingLevel || "low");
       updateStatusUI();
+      populateAutoModelSelects();
       await refreshSessionStats();
     } catch (err) {
       toast(`Sync error: ${err.message}`, true);
@@ -762,6 +782,11 @@
         el.allowlistBtn.classList.remove("open");
         closed = true;
       }
+      if (!el.autoPopover.classList.contains("hidden")) {
+        el.autoPopover.classList.add("hidden");
+        el.autoBtn.classList.remove("open");
+        closed = true;
+      }
       if (closed) return;
       if (state.isStreaming) {
         rpc({ type: "abort" }).catch(() => {});
@@ -817,6 +842,7 @@
       setTimeout(() => {
         syncState();
         checkRagStatus({ silent: true });
+        loadAutoStatus();
         if (!el.docsDrawer.classList.contains("hidden")) loadProjectDocs();
       }, 450);
     } catch (err) {
@@ -1069,6 +1095,8 @@
     const opening = el.ragPopover.classList.contains("hidden");
     el.allowlistPopover.classList.add("hidden");
     el.allowlistBtn.classList.remove("open");
+    el.autoPopover.classList.add("hidden");
+    el.autoBtn.classList.remove("open");
     el.ragPopover.classList.toggle("hidden", !opening);
     el.ragStatusBtn.classList.toggle("open", opening);
     if (opening) checkRagStatus({ silent: true });
@@ -1172,6 +1200,8 @@
     const opening = el.allowlistPopover.classList.contains("hidden");
     el.ragPopover.classList.add("hidden");
     el.ragStatusBtn.classList.remove("open");
+    el.autoPopover.classList.add("hidden");
+    el.autoBtn.classList.remove("open");
     el.allowlistPopover.classList.toggle("hidden", !opening);
     el.allowlistBtn.classList.toggle("open", opening);
     if (opening) {
@@ -1179,6 +1209,204 @@
       setTimeout(() => el.allowlistInput.focus(), 40);
     }
   };
+
+  // ---- Auto Loop Manager ----
+  let autoLogLines = [];
+
+  function populateAutoModelSelects() {
+    const models = state.models || [];
+    const prevWorker = el.autoWorkerModel.value;
+    const prevAuditor = el.autoAuditorModel.value;
+    el.autoWorkerModel.innerHTML = "";
+    el.autoAuditorModel.innerHTML = "";
+
+    const defaultOpt = (label) => {
+      const o = document.createElement("option");
+      o.value = "";
+      o.textContent = label;
+      return o;
+    };
+
+    if (models.length === 0) {
+      el.autoWorkerModel.appendChild(defaultOpt("Default Pi model"));
+      el.autoAuditorModel.appendChild(defaultOpt("Same as worker"));
+      return;
+    }
+
+    const activeVal = state.currentModel ? `${state.currentModel.provider}/${state.currentModel.id}` : "";
+    for (const m of models) {
+      const val = `${m.provider}/${m.id}`;
+      const label = m.name || m.id;
+      const wOpt = document.createElement("option");
+      wOpt.value = val;
+      wOpt.textContent = label;
+      el.autoWorkerModel.appendChild(wOpt);
+
+      const aOpt = document.createElement("option");
+      aOpt.value = val;
+      aOpt.textContent = label;
+      el.autoAuditorModel.appendChild(aOpt);
+    }
+
+    if (prevWorker && [...el.autoWorkerModel.options].some((o) => o.value === prevWorker)) {
+      el.autoWorkerModel.value = prevWorker;
+    } else if (activeVal) {
+      el.autoWorkerModel.value = activeVal;
+    }
+
+    if (prevAuditor && [...el.autoAuditorModel.options].some((o) => o.value === prevAuditor)) {
+      el.autoAuditorModel.value = prevAuditor;
+    } else {
+      const alternate = models.find((m) => `${m.provider}/${m.id}` !== el.autoWorkerModel.value);
+      el.autoAuditorModel.value = alternate ? `${alternate.provider}/${alternate.id}` : el.autoWorkerModel.value;
+    }
+  }
+
+  function renderAutoHistory(history) {
+    el.autoHistory.innerHTML = "";
+    const items = Array.isArray(history) ? history.slice(-8) : [];
+    for (const item of items) {
+      const chip = document.createElement("span");
+      const verdict = item.audit_verdict;
+      let cls = "auto-chip ";
+      if (!item.gate_ok) cls += "err";
+      else if (verdict === "NEEDS_FIX") cls += "warn";
+      else cls += "ok";
+      chip.className = cls;
+      const suffix = !item.gate_ok ? "FAIL" : (verdict ? verdict : "OK");
+      chip.textContent = `${item.run_id}: ${suffix}`;
+      chip.title = `duration=${item.worker_duration_sec ?? "?"}s rag=${item.rag_ok ?? "n/a"}`;
+      el.autoHistory.appendChild(chip);
+    }
+  }
+
+  function renderAutoStatus(data) {
+    if (!data) return;
+    const running = Boolean(data.running);
+    const stopReq = Boolean(data.stopRequested);
+    const history = data.state?.history || [];
+    const completed = history.length;
+
+    if (running && stopReq) {
+      el.autoDot.className = "rag-dot warn";
+      el.autoLabel.textContent = "Auto · Stopping";
+      el.autoStateBadge.className = "rag-badge warn";
+      el.autoStateBadge.textContent = "Stopping…";
+    } else if (running) {
+      el.autoDot.className = "rag-dot testing";
+      const last = history[history.length - 1]?.run_id;
+      el.autoLabel.textContent = last ? `Auto · ${last}` : "Auto · Running";
+      el.autoStateBadge.className = "rag-badge ok";
+      el.autoStateBadge.textContent = `Running (${completed})`;
+    } else if (data.exitCode !== null && data.exitCode !== undefined && data.exitCode !== 0) {
+      el.autoDot.className = "rag-dot err";
+      el.autoLabel.textContent = "Auto · Stopped";
+      el.autoStateBadge.className = "rag-badge err";
+      el.autoStateBadge.textContent = data.stopReason || `Exited (${data.exitCode})`;
+    } else {
+      el.autoDot.className = completed > 0 ? "rag-dot ok" : "rag-dot";
+      el.autoLabel.textContent = completed > 0 ? `Auto · ${completed}` : "Auto";
+      el.autoStateBadge.className = completed > 0 ? "rag-badge ok" : "rag-badge";
+      el.autoStateBadge.textContent = completed > 0 ? `Idle (${completed})` : "Idle";
+    }
+
+    el.autoStartBtn.classList.toggle("hidden", running);
+    el.autoStartBtn.disabled = running;
+    el.autoStopGracefulBtn.classList.toggle("hidden", !running);
+    el.autoStopGracefulBtn.disabled = !running || stopReq;
+    el.autoKillBtn.classList.toggle("hidden", !running);
+
+    renderAutoHistory(history);
+
+    if (Array.isArray(data.logs) && data.logs.length > 0) {
+      autoLogLines = data.logs.map((entry) => entry.line || "");
+      el.autoLogs.textContent = autoLogLines.join("\n");
+      el.autoLogs.scrollTop = el.autoLogs.scrollHeight;
+    } else if (!running && completed === 0) {
+      autoLogLines = [];
+      el.autoLogs.textContent = "No auto-loop logs yet.";
+    }
+  }
+
+  function appendAutoLog(entry) {
+    if (!entry || !entry.line) return;
+    autoLogLines.push(entry.line);
+    if (autoLogLines.length > 250) {
+      autoLogLines = autoLogLines.slice(-250);
+    }
+    el.autoLogs.textContent = autoLogLines.join("\n");
+    el.autoLogs.scrollTop = el.autoLogs.scrollHeight;
+  }
+
+  async function loadAutoStatus() {
+    try {
+      const res = await apiFetch("/api/auto-loop/status");
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        renderAutoStatus(data);
+      }
+    } catch {}
+  }
+
+  async function startAutoLoop() {
+    el.autoStartBtn.disabled = true;
+    try {
+      const payload = {
+        goal: el.autoGoal.value.trim(),
+        workerModel: el.autoWorkerModel.value,
+        auditorModel: el.autoAuditorModel.value,
+        maxIterations: Number(el.autoMaxIterations.value) || 5,
+        maxHours: Number(el.autoMaxHours.value) || 4,
+        thinking: el.autoThinking.value || "medium",
+        verifyCommand: el.autoVerifyCmd.value.trim(),
+        audit: Boolean(el.autoAudit.checked),
+      };
+      const res = await apiFetch("/api/auto-loop/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to start Auto Loop");
+      renderAutoStatus(data);
+      toast(`Auto Loop started (${payload.maxIterations} max iterations)`);
+    } catch (err) {
+      toast(err.message, true);
+      loadAutoStatus();
+    }
+  }
+
+  async function stopAutoLoop(force) {
+    try {
+      const res = await apiFetch("/api/auto-loop/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force: Boolean(force) }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to stop Auto Loop");
+      renderAutoStatus(data);
+      toast(force ? "Auto Loop killed" : "Auto Loop will stop after current iteration");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  el.autoBtn.onclick = (e) => {
+    e.stopPropagation();
+    const opening = el.autoPopover.classList.contains("hidden");
+    el.ragPopover.classList.add("hidden");
+    el.ragStatusBtn.classList.remove("open");
+    el.allowlistPopover.classList.add("hidden");
+    el.allowlistBtn.classList.remove("open");
+    el.autoPopover.classList.toggle("hidden", !opening);
+    el.autoBtn.classList.toggle("open", opening);
+    if (opening) loadAutoStatus();
+  };
+
+  el.autoStartBtn.onclick = () => startAutoLoop();
+  el.autoStopGracefulBtn.onclick = () => stopAutoLoop(false);
+  el.autoKillBtn.onclick = () => stopAutoLoop(true);
 
   el.allowlistForm.onsubmit = (e) => {
     e.preventDefault();
@@ -1194,10 +1422,15 @@
       el.allowlistPopover.classList.add("hidden");
       el.allowlistBtn.classList.remove("open");
     }
+    if (!el.autoPopover.classList.contains("hidden") && !el.autoWidget.contains(e.target)) {
+      el.autoPopover.classList.add("hidden");
+      el.autoBtn.classList.remove("open");
+    }
   });
 
   checkRagStatus({ silent: true });
   loadAllowlist();
+  loadAutoStatus();
   setInterval(() => checkRagStatus({ silent: true }), 30000);
 
   // ---- SSE Connection ----
@@ -1223,6 +1456,18 @@
       if (data.text && data.text.trim()) {
         console.warn("[pi stderr]", data.text);
       }
+    });
+
+    es.addEventListener("auto_loop_status", (e) => {
+      const data = JSON.parse(e.data);
+      renderAutoStatus(data);
+      if (!el.docsDrawer.classList.contains("hidden")) {
+        loadProjectDocs(state.activeDocFile);
+      }
+    });
+
+    es.addEventListener("auto_loop_log", (e) => {
+      appendAutoLog(JSON.parse(e.data));
     });
 
     es.onerror = () => {
